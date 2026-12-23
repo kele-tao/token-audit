@@ -9,7 +9,8 @@ src/token_audit/
   detectors.py   eight waste detectors + MinHash helpers
   optimize.py    pure text transforms and the change ledger
   scanner.py     orchestration: load, count, detect, project
-  report.py      terminal / markdown / JSON / HTML renderers
+  report.py      terminal / markdown / JSON / HTML renderers, table and chart helpers
+  html_template.py  the HTML shell (stylesheet + markup) that report.py fills
   accuracy.py    golden-set measurement
   budget.py      plan parser and projection
   cli.py         argument parsing, exit codes, friendly errors
@@ -30,6 +31,16 @@ src/token_audit/
    per model with the average per-file token count.
 5. Renderers are pure functions of `ScanResult`; nothing renders while scanning,
    which is what makes the HTML deterministic.
+
+## The HTML report
+
+`report.render_html` fills `__NAME__` placeholders in `html_template.HTML_TEMPLATE`
+with cards, two inline SVG charts (monthly cost per model, saving per detector)
+and one card per finding. The page carries no JavaScript: the severity filter is
+a set of hidden radio inputs whose `:checked` state hides finding cards with a
+CSS sibling selector, and each finding's evidence sits in a `<details>` element.
+Escaping goes through `html.escape` for every string that comes from a scanned
+file, and the only external reference in the file is the SVG namespace URI.
 
 ## The tokenizer
 

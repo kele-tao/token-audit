@@ -28,6 +28,19 @@ class Severity(str, Enum):
     INFO = "info"
 
 
+SEVERITY_RANK = {
+    Severity.INFO: 0,
+    Severity.LOW: 1,
+    Severity.MEDIUM: 2,
+    Severity.HIGH: 3,
+}
+
+
+def severity_rank(severity: Severity) -> int:
+    """Numeric order used by severity filters: info < low < medium < high."""
+    return SEVERITY_RANK[severity]
+
+
 @dataclass(frozen=True)
 class Segment:
     """One billable string extracted from a source file."""

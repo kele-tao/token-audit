@@ -4,6 +4,38 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-23
+
+### Added
+
+- `scan --min-severity info|low|medium|high`: findings below the threshold are
+  dropped before rendering, pricing and the exit code, so `--fail-on-findings`
+  becomes a usable CI gate. `scanner.scan()` takes the same `min_severity`
+  argument and raises `ScanError` for an unknown level.
+- A `WASTE BY DETECTOR` table ahead of the finding list: per-detector finding
+  count, wasted tokens, dollars and a share bar.
+- `scan --color auto|always|never`. `auto` honours `NO_COLOR` and `FORCE_COLOR`,
+  which is what keeps colour in a piped screenshot or CI capture.
+- The terminal renderer falls back to ASCII glyphs when the console encoding
+  cannot carry the bar and branch characters.
+- `scan --format json` now carries the `monthly_saving_usd` and `total_tokens`
+  totals next to the per-finding numbers.
+
+### Changed
+
+- Terminal report: aligned tables with cost bars, the priced model marked in the
+  cost table, colour-coded severity badges, evidence and fix on a branch, and a
+  footnote stating that findings are priced independently.
+- HTML report rebuilt: KPI cards, inline SVG cost bars, a savings-by-detector
+  donut, CSS-only severity filter chips, collapsible evidence per finding and a
+  print stylesheet. Still no JavaScript and no remote assets.
+- The HTML shell now lives in `token_audit/html_template.py`.
+
+### Tests
+
+- 186 tests (was 155): renderer layout, colour and glyph fallbacks,
+  `--min-severity` filtering and JSON totals, HTML structure and escaping.
+
 ## [1.0.0] - 2026-11-23
 
 ### Added

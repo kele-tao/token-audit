@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+import os
 import pathlib
 import sys
 
@@ -20,7 +21,7 @@ from .budget import BudgetError, build_budget, load_plan, render_budget, render_
 from .optimize import optimize_text
 from .pricing import PricingError, load_pricing
 from .report import render_html, render_json, render_markdown, render_terminal
-from .scanner import ScanError, TrafficProfile, scan
+from .scanner import SEVERITIES, ScanError, TrafficProfile, scan
 from .tokenizer import ENCODINGS, get_tokenizer
 
 PROGRAM = "token-audit"
@@ -33,6 +34,35 @@ def _fail(message: str) -> int:
     """Print a friendly error and return the usage exit code."""
     sys.stderr.write("%s: error: %s\n" % (PROGRAM, message))
     return EXIT_USAGE
+
+
+def _colour_enabled(mode: str, no_color: bool, stream) -> bool:
+    """Decide whether ANSI colour may be written to stream.
+
+    Order of precedence: an explicit flag wins, then NO_COLOR, then FORCE_COLOR,
+    then the stream itself.  FORCE_COLOR is what lets a screenshot or a CI
+    capture keep the colours a pipe would otherwise strip.
+    """
+    if no_color or mode == "never":
+        return False
+    if mode == "always":
+        return True
+    if os.environ.get("NO_COLOR"):
+        return False
+    force = os.environ.get("FORCE_COLOR", "")
+    if force and force != "0":
+        return True
+    return bool(getattr(stream, "isatty", lambda: False)())
+
+
+def _supports_glyphs(stream) -> bool:
+    """True when the stream encoding can carry the bar and branch glyphs."""
+    encoding = getattr(stream, "encoding", None) or "utf-8"
+    try:
+        "\u2587\u00b7\u2500\u251c\u2514\u25c0".encode(encoding)
+    except (UnicodeEncodeError, LookupError):
+        return False
+    return True
 
 
 class Parser(argparse.ArgumentParser):
@@ -84,6 +114,10 @@ def build_parser() -> Parser:
         "--top", type=int, default=20, help="how many expensive strings to list (default: 20)"
     )
     scan_parser.add_argument(
+        "--min-severity", choices=SEVERITIES, default="info",
+        help="only report findings at or above this severity (default: info)",
+    )
+    scan_parser.add_argument(
         "--format", choices=("terminal", "markdown", "json"), default="terminal",
         help="output format (default: terminal)",
     )
@@ -94,6 +128,10 @@ def build_parser() -> Parser:
     )
     scan_parser.add_argument(
         "--no-color", action="store_true", help="disable ANSI colour in terminal output"
+    )
+    scan_parser.add_argument(
+        "--color", choices=("auto", "always", "never"), default="auto",
+        help="ANSI colour in terminal output (default: auto, honours NO_COLOR/FORCE_COLOR)",
     )
     scan_parser.add_argument(
         "--pricing", default=None, help="path to an alternative pricing JSON file"
@@ -197,6 +235,7 @@ def cmd_scan(args) -> int:
             traffic=_traffic(args),
             pricing=pricing,
             top=args.top,
+            min_severity=args.min_severity,
         )
     except (ScanError, PricingError, FileNotFoundError) as exc:
         return _fail(str(exc))
@@ -205,8 +244,14 @@ def cmd_scan(args) -> int:
     elif args.format == "markdown":
         text = render_markdown(result)
     else:
+        # A file written by --out is UTF-8, so it can always carry the full
+        # glyph set; a console depends on its own encoding.
+        glyphs_on = True if args.out else _supports_glyphs(sys.stdout)
         text = render_terminal(
-            result, top=args.top, use_colour=not args.no_color and sys.stdout.isatty()
+            result,
+            top=args.top,
+            use_colour=_colour_enabled(args.color, args.no_color, sys.stdout),
+            glyphs=glyphs_on,
         )
     if args.out:
         out = pathlib.Path(args.out)

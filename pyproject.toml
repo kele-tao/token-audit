@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "token-audit"
-version = "1.0.0"
+version = "1.1.0"
 description = "Find wasted tokens and model spend in prompts, tool schemas and chat logs, then optimise them with verifiable before/after deltas. Pure Python, no API calls."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -46,6 +46,7 @@ token_audit = ["data/*.bin", "data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
 addopts = "-q --strict-markers"
 
 [tool.ruff]

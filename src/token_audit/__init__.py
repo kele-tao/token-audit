@@ -5,7 +5,7 @@ product tour and docs/ARCHITECTURE.md for how the pieces fit together.
 """
 from __future__ import annotations
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 from .accuracy import AccuracyReport, measure, measure_all
 from .budget import BudgetReport, build_budget, load_plan

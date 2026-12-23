@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from .detectors import Counter, run_detectors
 from .loader import iter_source_files, load_file
-from .models import Document, ModelCost, ScanResult, Segment
+from .models import Document, ModelCost, ScanResult, Segment, Severity, severity_rank
 from .pricing import PricingTable, cost_per_calls, load_pricing
 from .tokenizer import get_tokenizer
 
@@ -35,6 +35,7 @@ class TrafficProfile:
 
 
 DEFAULT_TOP = 20
+SEVERITIES = ("info", "low", "medium", "high")
 
 
 def collect_documents(
@@ -75,12 +76,24 @@ def scan(
     traffic: TrafficProfile | None = None,
     pricing: PricingTable | None = None,
     top: int = DEFAULT_TOP,
+    min_severity: str = "info",
 ) -> ScanResult:
-    """Run a full audit over a file or directory."""
+    """Run a full audit over a file or directory.
+
+    min_severity drops findings below the given severity (info, low, medium,
+    high) before anything is priced or rendered, so a CI gate can ignore noise.
+    """
     profile = traffic or TrafficProfile()
     table = pricing or load_pricing()
     chosen = table.model(model_id)
     target_path = pathlib.Path(target)
+    try:
+        floor = severity_rank(Severity(str(min_severity).lower()))
+    except ValueError as exc:
+        raise ScanError(
+            "unknown severity %r; expected one of %s"
+            % (min_severity, ", ".join(SEVERITIES))
+        ) from exc
     documents, scanned, skipped, total_bytes = collect_documents(target_path)
 
     encodings = sorted({chosen.encoding})
@@ -117,6 +130,9 @@ def scan(
         profile.calls_per_day,
         profile.days,
     )
+    findings = [
+        finding for finding in findings if severity_rank(finding.severity) >= floor
+    ]
 
     average_input = (
         round(tokens_by_encoding[chosen.encoding] / scanned) if scanned else 0

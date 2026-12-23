@@ -7,6 +7,7 @@ import pathlib
 import pytest
 
 from token_audit.cli import main
+from token_audit.models import Severity
 from token_audit.report import render_html, render_json, render_markdown, render_terminal
 from token_audit.scanner import ScanError, TrafficProfile, scan
 
@@ -261,7 +262,7 @@ def test_version_flag(capsys):
     with pytest.raises(SystemExit) as info:
         main(["--version"])
     assert info.value.code == 0
-    assert "token-audit 1.0.0" in capsys.readouterr().out
+    assert "token-audit 1.1.0" in capsys.readouterr().out
 
 
 def test_unknown_command_exits_two(capsys):
@@ -311,3 +312,71 @@ def test_scan_aggregates_repeated_strings():
     tokens, _segment, occurrences = result.top_segments[0]
     assert occurrences == 40
     assert tokens > 100
+
+
+def test_scan_min_severity_high_drops_lower_findings(capsys):
+    assert main(["scan", str(PROMPTS), "--min-severity", "high", "--no-color"]) == 0
+    out = capsys.readouterr().out
+    assert "base64-blob" in out
+    assert "markdown-table-padding" not in out
+    assert "WASTE FINDINGS (1)" in out
+
+
+def test_scan_min_severity_json_totals_add_up(capsys):
+    assert main(["scan", str(PROMPTS), "--min-severity", "medium", "--format", "json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert len(payload["findings"]) == 8
+    assert all(item["severity"] in ("high", "medium") for item in payload["findings"])
+    assert payload["monthly_saving_usd"] == round(
+        sum(item["monthly_saving_usd"] for item in payload["findings"]), 2
+    )
+    assert payload["total_tokens"] == 4152
+
+
+def test_scan_min_severity_fail_on_findings_still_gates(capsys):
+    assert main(["scan", str(PROMPTS), "--min-severity", "high", "--fail-on-findings"]) == 1
+
+
+def test_scan_min_severity_unknown_is_usage_error(capsys):
+    with pytest.raises(SystemExit) as info:
+        main(["scan", str(PROMPTS), "--min-severity", "critical"])
+    assert info.value.code == 2
+
+
+def test_scan_api_min_severity_filters():
+    result = scan(str(PROMPTS), min_severity="high")
+    assert result.findings
+    assert all(finding.severity is Severity.HIGH for finding in result.findings)
+
+
+def test_scan_api_rejects_unknown_severity():
+    with pytest.raises(ScanError):
+        scan(str(PROMPTS), min_severity="critical")
+
+
+def test_scan_color_always_emits_ansi(capsys):
+    assert main(["scan", str(PROMPTS), "--color", "always", "--top", "1"]) == 0
+    assert "\x1b[" in capsys.readouterr().out
+
+
+def test_scan_no_color_wins_over_color_always(capsys):
+    assert main(["scan", str(PROMPTS), "--color", "always", "--no-color", "--top", "1"]) == 0
+    assert "\x1b[" not in capsys.readouterr().out
+
+
+def test_scan_auto_colour_is_off_when_output_is_piped(capsys):
+    assert main(["scan", str(PROMPTS), "--top", "1"]) == 0
+    assert "\x1b[" not in capsys.readouterr().out
+
+
+def test_scan_force_color_env_turns_colour_on(monkeypatch, capsys):
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    assert main(["scan", str(PROMPTS), "--top", "1"]) == 0
+    assert "\x1b[" in capsys.readouterr().out
+
+
+def test_scan_no_color_env_wins_over_force_color(monkeypatch, capsys):
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert main(["scan", str(PROMPTS), "--top", "1"]) == 0
+    assert "\x1b[" not in capsys.readouterr().out
